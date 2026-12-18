@@ -14,9 +14,9 @@ The goal is a disciplined research workflow, not a production strategy:
 
 > market question → data pipeline → exploratory analysis → features → models → signal → backtest → robustness
 
-**Status:** stages 1–7 complete. The strategy was frozen and committed **before** the test period
-(2025 H2) was opened, then evaluated on it once and stress-tested for robustness without being changed.
-The single run on the 2026 holdout is next.
+The strategy was frozen and committed **before** the test period (2025 H2) was
+opened, evaluated on it once, stress-tested for robustness without being changed, and finally run once,
+unchanged, on a 10-month holdout (Jan – Oct 2026) that had not been looked at before.
 
 ## Key findings so far
 
@@ -44,6 +44,13 @@ The single run on the 2026 holdout is next.
   regimes (about +$0.5/MWh gross), but it lost money in exactly the quarters when RT averaged above DA. Before the test
   period it only beat costs below about $0.94/MWh, and the chosen threshold was not on a stable plateau. Market-history
   features carry the models; calendar features add nothing.
+* **On the final 2026 holdout the frozen strategy did better than expected, but the result rests on a few days.**
+  With almost no market drift (mean spread −$0.9/MWh), it made $4.0/MWh after costs against $0.45 for always-short.
+  Before the run, roughly break-even had been expected. It was ahead per MWh in 8 of 10 months, and still ahead with the
+  5 best and 5 worst days removed. But two January days earned more than its whole result, and its maximum drawdown was larger
+  than the final profit. Its mean daily P&L is not statistically different from zero, as in every other period.
+  Overall: a modest advantage that recurred across all out-of-sample periods, from staying out of hours with RT-spike
+  risk, but not a statistically established edge.
 
 ## Why power markets
 
@@ -143,6 +150,12 @@ intervals, and feature-group ablation (models refit without each group, frozen r
 confirms the code reproduces the Phase 6 test numbers exactly. An expectation for the 2026 holdout is written down
 before it is run.
 
+### 8. Final holdout: `src/backtest/holdout.py`, notebook 07
+The frozen strategy is run **once** on 1 Jan – 31 Oct 2026 with nothing re-chosen: rules, thresholds, cut-offs and the
+$0.50/MWh cost from `config/strategy.yaml`, and the same train + validation models as in the backtest (not refit on later
+data). Holdout features come from the same pipeline, and a check confirms the research rows come out identical to the saved
+features. Results are compared with the expectation written down in stage 7 and reported as they came out.
+
 ## Safeguards against fooling ourselves
 
 * **Decision time:** a spread position for operating day *D* is fixed by **10:30 EPT on D−1**, before the
@@ -156,8 +169,8 @@ before it is run.
   test once → holdout once.
 * **Benchmarks and costs everywhere:** every model is compared with a constant baseline, and every signal
   with flat / always-long / always-short, net of an explicit cost assumption.
-* **Tests:** 91 offline tests (no API calls) cover DST handling, forecast-vintage selection, the
-  look-ahead guarantee, chronological splits, signal logic, running saved strategy files end to end, and the robustness checks. Use them as your own choice. 
+* **Tests:** 97 offline tests (no API calls) cover DST handling, forecast-vintage selection, the
+  look-ahead guarantee, chronological splits, signal logic, running saved strategy files end to end, the robustness checks and the holdout run. Use them as your own choice. 
 
 ## Limitations
 
@@ -178,7 +191,7 @@ src/
   data/                 pjm_client.py, download.py, clean.py, features.py
   analysis/             spreads.py, regimes.py, diagnostics.py, plots.py
   models/               split.py, common.py, classifier.py, baseline.py, selected.py
-  backtest/             signals.py, engine.py, selection.py, strategy.py, metrics.py, run.py, robustness.py
+  backtest/             signals.py, engine.py, selection.py, strategy.py, metrics.py, run.py, robustness.py, holdout.py
 notebooks/
   01_data_validation    data checks and audit
   02_market_exploration price and load context
@@ -186,6 +199,7 @@ notebooks/
   04_modeling           direction, magnitude and risk models
   05_backtest           frozen strategy vs benchmarks on the test period
   06_robustness         costs, thresholds, sub-periods, regimes, feature ablation
+  07_holdout            the frozen strategy, run once on Jan – Oct 2026
 tests/                  pytest suite (offline)
 data/, reports/         local outputs (git-ignored: derived from PJM data)
 ```
@@ -203,11 +217,12 @@ data/, reports/         local outputs (git-ignored: derived from PJM data)
    python -m src.data.download      # raw data, cached per year (~45 min the first time)
    python -m src.data.clean         # validated hourly table + validation report
    python -m src.data.features      # tradable features
-   python -m pytest                 # 91 offline tests
+   python -m pytest                 # 97 offline tests
    python -m src.backtest.run       # evaluate the saved strategy on the test period
    python -m src.backtest.robustness  # Phase 7 tables -> reports/phase7_*.csv
+   python -m src.backtest.holdout   # the one-time run on the 2026 holdout
    ```
-5. Open the notebooks in order (01 → 06) to reproduce the analysis and models.
+5. Open the notebooks in order (01 → 07) to reproduce the analysis and models.
 6. `config/strategy.yaml` holds the strategy used for the reported results. To try your own, save it to a new
    file and evaluate it:
    ```
