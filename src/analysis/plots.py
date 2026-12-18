@@ -314,12 +314,13 @@ def cumulative_pnl(daily: dict[str, pd.Series], highlight: dict[str, str], title
     _zero_line(ax)
     # direct labels at line ends, nudged apart so they don't overlap
     ends.sort(key=lambda t: t[0])
-    span = max(abs(e[0]) for e in ends) or 1
+    lo, hi = ax.get_ylim()
+    gap = (hi - lo) * 0.045                     # about one label height, whatever the data range
     placed = []
     for v, lab, hl in ends:
         y = v
-        while placed and y - placed[-1] < span * 0.07:
-            y = placed[-1] + span * 0.07
+        while placed and y - placed[-1] < gap:
+            y = placed[-1] + gap
         placed.append(y)
         ax.annotate(f"{lab}  {money(v, 0)}", (ax.get_xlim()[1], y), xytext=(6, 0), textcoords="offset points",
                     va="center", fontsize=8.5, color=INK if hl else INK_2, fontweight="bold" if hl else "normal",

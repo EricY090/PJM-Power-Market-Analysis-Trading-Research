@@ -48,13 +48,17 @@ def run(period: str = "test", strategy_path: Path = st.STRATEGY_PATH) -> Backtes
     if period != "test":
         raise ValueError("only the test period is evaluated here; the 2026 holdout has its own step (6.5)")
     strategy = st.load_strategy(strategy_path)
-    cost = float(strategy["cost_per_mwh"])
     F = pd.read_parquet(load_config()["paths"]["processed"] / "features.parquet")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
         models, _, _ = st.fit_final_models(F)
 
-    rows = F[F["period"] == period].copy()
+    return evaluate(period, F[F["period"] == period].copy(), strategy, strategy_path, models)
+
+
+def evaluate(period: str, rows: pd.DataFrame, strategy: dict, strategy_path, models) -> BacktestResult:
+    """Positions and P&L of every signal in ``strategy`` on ``rows``, using already-fitted ``models``."""
+    cost = float(strategy["cost_per_mwh"])
     res = BacktestResult(period, str(strategy_path), strategy, rows, models=models)
     for s in SIGNALS:
         pos = st.positions_for(strategy, s, rows, models)
