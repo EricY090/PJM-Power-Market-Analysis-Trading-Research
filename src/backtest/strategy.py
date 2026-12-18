@@ -38,8 +38,10 @@ def _family_best(results: pd.DataFrame, family: str) -> dict:
     return fam.sort_values("sharpe_like", ascending=False).iloc[0]["params"] if len(fam) else {}
 
 
-def fit_final_models(F: pd.DataFrame):
-    spec = feature_spec()
+def fit_final_models(F: pd.DataFrame, spec=None):
+    """Fit the Phase 4 models on train + validation. ``spec`` defaults to all tradable features
+    (a reduced spec is only used by the Phase 7 feature ablation)."""
+    spec = spec or feature_spec()
     rows = F[F["period"].isin(FIT_PERIODS) & usable(F, spec.columns)]
     models = fit_selected(rows, spec)
     in_sample_risk = predict_selected(models, rows, spec)["pred_risk"].to_numpy()

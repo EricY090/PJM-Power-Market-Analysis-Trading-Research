@@ -347,7 +347,7 @@ def drawdown_plot(daily: dict[str, pd.Series], colors: dict[str, str], title: st
 
 
 def grouped_bars(tbl: pd.DataFrame, colors: dict[str, str], ylabel: str, title: str, subtitle: str,
-                 path=None, note: str = SOURCE_NOTE, fmt=lambda v: money(v, 0)):
+                 path=None, note: str = SOURCE_NOTE, fmt=lambda v: money(v, 0), legend_loc: str = "upper right"):
     """Categories on x, one bar per series (columns of ``tbl``), 2px surface gap between bars."""
     fig, ax = plt.subplots(figsize=(10, 4.4))
     n = len(tbl.columns)
@@ -359,7 +359,7 @@ def grouped_bars(tbl: pd.DataFrame, colors: dict[str, str], ylabel: str, title: 
     ax.set_xticks(x, [str(i) for i in tbl.index])
     ax.set_ylabel(ylabel)
     ax.yaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: fmt(v)))
-    ax.legend(loc="upper right")
+    ax.legend(loc=legend_loc)
     ax.grid(axis="x", visible=False)
     return _finish(fig, ax, title, subtitle, path, note)
 
@@ -384,3 +384,87 @@ def lift_panels(panels: dict[str, pd.DataFrame], title: str, subtitle: str, path
     np.atleast_1d(axes)[0].legend(loc="upper left")
     fig.tight_layout()
     return _finish(fig, axes, title, subtitle, path)
+
+
+def line_panels(panels: dict[str, pd.DataFrame], colors: dict[str, str], xlabel: str, ylabel: str,
+                title: str, subtitle: str, path=None, note: str = SOURCE_NOTE, marker_x: float | None = None,
+                marker_label: str = "frozen", fmt=lambda v: money(v, 0), xfmt=None, sharey: bool = True):
+    """Small multiples of lines (index = x, one line per column). Series in ``colors`` are drawn in
+    colour, the rest in recessive gray; every line is direct-labelled at its right end."""
+    fig, axes = plt.subplots(1, len(panels), figsize=(11, 4.4), sharey=sharey)
+    for ax, (name, tbl) in zip(np.atleast_1d(axes), panels.items()):
+        order = [c for c in tbl.columns if c not in colors] + [c for c in tbl.columns if c in colors]
+        ends = []
+        for c in order:
+            hl = c in colors
+            ax.plot(tbl.index, tbl[c], color=colors.get(c, AXIS), linewidth=2.2 if hl else 1.2,
+                    marker="o" if hl else None, markersize=4, zorder=3 if hl else 2)
+            ends.append((tbl[c].iloc[-1], c, hl))
+        _zero_line(ax)
+        if marker_x is not None:
+            ax.axvline(marker_x, color=INK_2, linewidth=1, linestyle=(0, (3, 3)), zorder=1)
+            ax.text(marker_x, 1.0, f" {marker_label}", transform=ax.get_xaxis_transform(), fontsize=8.5,
+                    color=INK_2, va="top", ha="left")
+        ends.sort(key=lambda t: t[0])
+        lo, hi = ax.get_ylim()
+        gap, placed = (hi - lo) * 0.06, []
+        for v, lab, hl in ends:
+            y = v if not placed or v - placed[-1] >= gap else placed[-1] + gap
+            placed.append(y)
+            ax.annotate(f"{lab}  {fmt(v)}", (tbl.index[-1], y), xytext=(6, 0), textcoords="offset points",
+                        va="center", fontsize=8, color=INK if hl else INK_2,
+                        fontweight="bold" if hl else "normal", annotation_clip=False)
+        ax.set_title(name, fontsize=10.5)
+        ax.set_xlabel(xlabel)
+        ax.yaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: fmt(v)))
+        if xfmt is not None:
+            ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: xfmt(v)))
+    np.atleast_1d(axes)[0].set_ylabel(ylabel)
+    fig.tight_layout(w_pad=9)
+    return _finish(fig, axes, title, subtitle, path, note)
+
+
+def bar_panels(panels: dict[str, pd.DataFrame], colors: dict[str, str], ylabel: str, title: str, subtitle: str,
+               path=None, note: str = SOURCE_NOTE, ncols: int | None = None, fmt=lambda v: money(v, 0),
+               errors: dict[str, tuple[pd.DataFrame, pd.DataFrame]] | None = None, sharey: bool = True,
+               ylabels: dict[str, str] | None = None, fmts: dict | None = None,
+               legend_loc: str = "best", headroom: float = 1.0):
+    """Small multiples of grouped bars (rows = categories, columns = series), optional 95% CI whiskers
+    (``errors[panel] = (low, high)`` frames shaped like the panel). One legend, on the first panel."""
+    n = len(panels)
+    ncols = ncols or n
+    nrows = int(np.ceil(n / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(11, 3.9 * nrows), sharey=sharey, squeeze=False)
+    flat = axes.ravel()
+    for ax, (name, tbl) in zip(flat, panels.items()):
+        k = len(tbl.columns)
+        w = 0.8 / k
+        x = np.arange(len(tbl))
+        for i, col in enumerate(tbl.columns):
+            xs = x + (i - (k - 1) / 2) * w
+            ax.bar(xs, tbl[col], width=w, color=colors[col], edgecolor=SURFACE, linewidth=2, label=col)
+            if errors and name in errors:
+                lo, hi = errors[name][0][col], errors[name][1][col]
+                v = tbl[col].to_numpy()
+                ax.errorbar(xs, v, yerr=[v - lo.to_numpy(), hi.to_numpy() - v], fmt="none", ecolor=INK_2,
+                            elinewidth=1, capsize=3, zorder=4)
+        _zero_line(ax)
+        ax.set_xticks(x, [str(i) for i in tbl.index], fontsize=8.5)
+        ax.set_title(name, fontsize=10.5)
+        f = (fmts or {}).get(name, fmt)
+        ax.yaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _, f=f: f(v)))
+        ax.grid(axis="x", visible=False)
+        if ylabels and name in ylabels:
+            ax.set_ylabel(ylabels[name])
+    if headroom != 1.0:                       # extra space above the bars, e.g. for the legend
+        for ax in flat[:n]:
+            lo, hi = ax.get_ylim()
+            ax.set_ylim(lo, lo + (hi - lo) * headroom)
+    for ax in flat[n:]:
+        ax.set_visible(False)
+    for r in range(nrows):
+        if not ylabels:
+            axes[r, 0].set_ylabel(ylabel)
+    flat[0].legend(loc=legend_loc)
+    fig.tight_layout()
+    return _finish(fig, list(flat[:n]), title, subtitle, path, note)
