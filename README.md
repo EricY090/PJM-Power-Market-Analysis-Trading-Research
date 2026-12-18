@@ -18,7 +18,7 @@ The strategy was frozen and committed **before** the test period (2025 H2) was
 opened, evaluated on it once, stress-tested for robustness without being changed, and finally run once,
 unchanged, on a 10-month holdout (Jan – Oct 2026) that had not been looked at before.
 
-## Key findings so far
+## Key findings
 
 * **RT usually clears slightly below DA, but rare spikes cancel that out on average.** In 2023 – mid-2025,
   RT was below DA in about two-thirds of hours (median spread ≈ −$2.6/MWh), yet the mean spread is not
@@ -179,6 +179,61 @@ features. Results are compared with the expectation written down in stage 7 and 
 * The backtest is a research simplification: price-taker, virtual bids always clear, hourly (not
   5-minute) settlement, and a single assumed cost of $0.50/MWh for fees and uplift (sensitivity tested).
 * Findings are associations, not causal claims.
+
+## Future work
+
+The project answers its research question for one hub, with public pre-auction information and a simplified
+execution model. The main open question is whether the strategy's small, recurring advantage (staying out of
+hours with RT-spike risk while shorting the rest) is a real, tradable effect or an artefact of a few extreme days.
+The directions below are ordered roughly by how directly they test that.
+
+**Ground rule for any follow-up.** The 2026 holdout has now been used. Every new hypothesis, feature or model
+change counts as new research: it should be frozen first, the same way as here, and judged on data from after
+31 Oct 2026.
+
+### 1. Statistical power and multiple testing
+* **Longer history.** Extend the sample back several years (PJM's LMP archives go back many years before 2023) to
+  cover more winter storms and summer heat events. Tail-driven results need many tails to be tested.
+* **More locations.** All 12 PJM hubs are already downloaded. A panel across hubs (and later zones) multiplies the
+  number of independent-ish observations and shows whether the effect is specific to Western Hub.
+* **Correct for the search.** Seven signal families and their threshold grids were compared. A data-snooping-robust
+  test (White's Reality Check, Hansen's SPA test, or a deflated Sharpe ratio) would show whether the best result
+  survives the number of things tried.
+
+### 2. Realistic execution
+* **Virtual-bid mechanics.** Model INC/DEC offers with explicit bid prices (cleared only if the DA price crosses
+  them) instead of assuming every position clears. This also allows a natural "don't sell DA below $X" risk control.
+* **Settlement and costs.** Settle against 5-minute RT prices, and replace the flat $0.50/MWh with PJM's actual
+  transaction fees and uplift allocation (revised for virtual transactions in late 2024), applied per hour and node.
+* **Capacity and limits.** Add credit/collateral requirements, position limits and price impact, and report returns
+  on capital at risk rather than per MWh.
+
+### 3. Better information at decision time
+* **Weather.** Temperature and wind forecasts (heating and cooling degree days, forecast changes) are probably
+  behind many of the tail days that decided the results, such as the January DA spike and the September RT spike in 2026.
+* **Fuel and supply.** Day-ahead natural gas prices (e.g. Henry Hub and eastern pipeline hubs), forced and planned
+  outages, and the renewables forecast.
+* **Congestion and losses.** The LMP energy / congestion / loss components are already in the raw data. Modelling
+  the spread per component may separate system-wide scarcity from local transmission effects.
+* **Fresher real-time data.** Features currently stop at the last complete day (D-2). RT prices and load for the
+  morning of D-1, published before the 10:30 decision time, could be added under the same look-ahead tests.
+
+### 4. Modelling the tails directly
+* The advantage comes from avoiding spike hours, not from predicting typical hours (traded and skipped hours had
+  the same median spread). That points to **models of extreme outcomes**: quantile regression on the spread,
+  classifiers for "RT exceeds DA by more than $X" and "DA exceeds RT by more than $X", or extreme-value methods.
+* **Probability calibration** across regimes, since the direction model's probabilities drifted upward on the holdout
+  while RT ran below DA.
+* **Regime-aware or regularly refit models.** The frozen models were 6–16 months past their training window on the
+  holdout. A pre-declared refit schedule (e.g. quarterly walk-forward) should be compared with the static model.
+
+### 5. Strategy design and risk
+* Size positions by expected net P&L and predicted risk together, with an explicit drawdown budget, instead of an
+  on/off threshold. The drawdown (−$17k) exceeded the final profit on the holdout.
+* A dedicated "stand aside" rule for days flagged as extreme (weather alerts, PJM emergency procedures), tested as
+  its own pre-registered hypothesis.
+* Diversify across hubs and hours, and measure how correlated the tail losses are.
+
 
 ## Repository structure
 
